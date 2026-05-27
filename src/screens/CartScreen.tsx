@@ -16,16 +16,28 @@ export default function CartScreen() {
   const removeFromCart = useAppStore((state) => state.removeFromCart);
   const navigate = useAppStore((state) => state.navigate);
   const goBack = useAppStore((state) => state.goBack);
+  const toggleCartItemSelection = useAppStore((state) => state.toggleCartItemSelection);
 
-  // Subtotal
-  const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const shipping = subtotal > 500 ? 0 : 49.00; // Free shipping above $500
+  // Subtotal (Calculated on selected items only)
+  const selectedItems = cart.filter((item) => item.selected !== false);
+  const subtotal = selectedItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const shipping = selectedItems.length === 0 ? 0 : (subtotal > 500 ? 0 : 49.00); // Free shipping above $500
   const tax = subtotal * 0.08; // 8% sales tax
   const total = subtotal + shipping + tax;
+  const isCheckoutDisabled = selectedItems.length === 0;
 
   const renderCartItem = ({ item }: { item: CartItem }) => {
     return (
       <View style={styles.cartCard}>
+        {/* Custom Selection Checkbox */}
+        <TouchableOpacity
+          style={[styles.checkbox, item.selected !== false && styles.checkboxActive]}
+          onPress={() => toggleCartItemSelection(item.product.id, item.selectedColor)}
+          activeOpacity={0.7}
+        >
+          {item.selected !== false && <Text style={styles.checkmark}>✓</Text>}
+        </TouchableOpacity>
+
         <Image source={{ uri: item.product.image_url }} style={styles.itemImage} />
         <View style={styles.itemInfo}>
           <View style={styles.itemHeader}>
@@ -119,9 +131,10 @@ export default function CartScreen() {
             </View>
 
             <TouchableOpacity
-              style={styles.checkoutBtn}
+              style={[styles.checkoutBtn, isCheckoutDisabled && styles.checkoutBtnDisabled]}
               activeOpacity={0.8}
-              onPress={() => navigate('payment')}
+              onPress={() => !isCheckoutDisabled && navigate('payment')}
+              disabled={isCheckoutDisabled}
             >
               <Text style={styles.checkoutBtnText}>COMPLETE PURCHASE</Text>
             </TouchableOpacity>
@@ -329,6 +342,30 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 2,
     fontSize: 12,
+  },
+  checkoutBtnDisabled: {
+    backgroundColor: '#A8A29E',
+    opacity: 0.5,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#C5A880',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+    alignSelf: 'center',
+  },
+  checkboxActive: {
+    backgroundColor: '#C5A880',
+  },
+  checkmark: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: 'bold',
+    lineHeight: 14,
   },
   emptyContainer: {
     flex: 1,

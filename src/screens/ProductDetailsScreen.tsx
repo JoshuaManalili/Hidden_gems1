@@ -27,6 +27,8 @@ export default function ProductDetailsScreen() {
     product?.colors && product.colors.length > 0 ? product.colors[0] : null
   );
   const [quantity, setQuantity] = useState(1);
+  const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
 
   if (!product) {
     return (
@@ -41,7 +43,11 @@ export default function ProductDetailsScreen() {
 
   const handleAddToCart = () => {
     addToCart(product, quantity, selectedColor ?? undefined);
-    navigate('cart');
+    setToastMessage(`Added ${quantity}x ${product.name} to Selection`);
+    setShowToast(true);
+    const timer = setTimeout(() => {
+      setShowToast(false);
+    }, 2000);
   };
 
   const handleBuyNow = () => {
@@ -148,6 +154,13 @@ export default function ProductDetailsScreen() {
           <Text style={styles.buyButtonText}>BUY NOW</Text>
         </TouchableOpacity>
       </View>
+      
+      {/* Toast Notification */}
+      {showToast && (
+        <View style={styles.toastContainer}>
+          <Text style={styles.toastText}>✓  {toastMessage}</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -367,5 +380,28 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1.5,
     fontSize: 12,
+  },
+  toastContainer: {
+    position: 'absolute',
+    bottom: 110,
+    alignSelf: 'center',
+    backgroundColor: '#1C1917',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 25,
+    borderWidth: 1,
+    borderColor: '#C5A880',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 6,
+    zIndex: 999,
+  },
+  toastText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 1,
   },
 });

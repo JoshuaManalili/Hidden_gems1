@@ -13,12 +13,10 @@ import {
 import { useAppStore } from '../services/store';
 
 export default function LoginScreen() {
-  const [authMethod, setAuthMethod] = useState<'email' | 'phone'>('email');
-  const isAdmin = Platform.OS === 'web';
+  const [isAdmin, setIsAdmin] = useState(Platform.OS === 'web');
   
   // Inputs
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   
   // Toggles & Loading
@@ -37,14 +35,14 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     setErrorMessage(null);
 
-    const loginIdentifier = authMethod === 'email' ? email : phone;
+    const loginIdentifier = email.trim();
     
     if (!loginIdentifier) {
-      setErrorMessage(authMethod === 'email' ? 'Please enter your email.' : 'Please enter your mobile number.');
+      setErrorMessage('Please enter your email.');
       return;
     }
 
-    if (authMethod === 'email' && !loginIdentifier.includes('@')) {
+    if (!loginIdentifier.includes('@')) {
       setErrorMessage('Please enter a valid email address.');
       return;
     }
@@ -93,65 +91,24 @@ export default function LoginScreen() {
           {isAdmin ? 'ADMINISTRATOR SECURE PORTAL' : 'CUSTOMER CONCIERGE'}
         </Text>
 
-        {/* Email vs Phone Toggle Buttons */}
-        <View style={styles.toggleRow}>
-          <TouchableOpacity
-            style={[styles.toggleBtn, authMethod === 'email' && styles.activeToggleBtn]}
-            onPress={() => {
-              setAuthMethod('email');
-              setErrorMessage(null);
-            }}
-          >
-            <Text style={[styles.toggleText, authMethod === 'email' && styles.activeToggleText]}>
-              Email
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.toggleBtn, authMethod === 'phone' && styles.activeToggleBtn]}
-            onPress={() => {
-              setAuthMethod('phone');
-              setErrorMessage(null);
-            }}
-          >
-            <Text style={[styles.toggleText, authMethod === 'phone' && styles.activeToggleText]}>
-              Phone
-            </Text>
-          </TouchableOpacity>
-        </View>
-
         {/* Form Container */}
         <View style={styles.formContainer}>
           {errorMessage && <Text style={styles.errorText}>{errorMessage}</Text>}
 
-          {/* Email / Phone Field */}
-          <Text style={styles.inputLabel}>{authMethod === 'email' ? 'Email Address' : 'Mobile Number'}</Text>
-          {authMethod === 'email' ? (
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. admin@hiddengems.com"
-              placeholderTextColor="#A8A29E"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={email}
-              onChangeText={(txt) => {
-                setEmail(txt);
-                setErrorMessage(null);
-              }}
-            />
-          ) : (
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. +1 (555) 000-0000"
-              placeholderTextColor="#A8A29E"
-              keyboardType="phone-pad"
-              value={phone}
-              onChangeText={(txt) => {
-                setPhone(txt);
-                setErrorMessage(null);
-              }}
-            />
-          )}
+          {/* Email Field */}
+          <Text style={styles.inputLabel}>Email Address</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. admin@hiddengems.com"
+            placeholderTextColor="#A8A29E"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            value={email}
+            onChangeText={(txt) => {
+              setEmail(txt);
+              setErrorMessage(null);
+            }}
+          />
 
           {/* Password Field */}
           <View style={styles.labelRow}>

@@ -30,7 +30,8 @@ export default function HomeScreen() {
     (product) =>
       !product.is_hidden &&
       (selectedCategory === 'All' || product.category === selectedCategory) &&
-      product.name.toLowerCase().includes(searchQuery.toLowerCase())
+      (product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+       product.category.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);

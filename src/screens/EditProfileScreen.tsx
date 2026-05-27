@@ -23,7 +23,6 @@ export default function EditProfileScreen() {
 
   // Fields
   const [avatarUrl, setAvatarUrl] = useState(currentUser.avatar_url);
-  const [fullName, setFullName] = useState(currentUser.full_name);
   const [username, setUsername] = useState(currentUser.username);
   const [phone, setPhone] = useState(currentUser.phone_number);
   const [address, setAddress] = useState(currentUser.address);
@@ -33,11 +32,6 @@ export default function EditProfileScreen() {
 
   const handleSave = async () => {
     setErrorMessage(null);
-
-    if (!fullName.trim()) {
-      setErrorMessage('Full name is required.');
-      return;
-    }
 
     if (!isAdmin && !username.trim()) {
       setErrorMessage('Username is required.');
@@ -57,7 +51,6 @@ export default function EditProfileScreen() {
     // Call store update
     const result = await updateProfile({
       avatar_url: avatarUrl.trim(),
-      full_name: fullName.trim(),
       username: isAdmin ? currentUser.username : username.trim(), // Force preserve admin username
       phone_number: isAdmin ? '' : phone.trim(),
       address: isAdmin ? '' : address.trim(),
@@ -116,18 +109,6 @@ export default function EditProfileScreen() {
 
         {/* Forms */}
         <View style={styles.formContainer}>
-          {/* Full Name */}
-          <Text style={styles.inputLabel}>Full Name</Text>
-          <TextInput
-            style={styles.input}
-            value={fullName}
-            onChangeText={(txt) => {
-              setFullName(txt);
-              setErrorMessage(null);
-            }}
-            placeholder="e.g. John Doe"
-          />
-
           {/* Username (Disabled for Admin, Enabled for User) */}
           <Text style={styles.inputLabel}>Username</Text>
           {isAdmin ? (

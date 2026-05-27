@@ -15,7 +15,7 @@ import { useAppStore } from '../services/store';
 export default function PaymentScreen() {
   const currentUser = useAppStore((state) => state.currentUser);
   const cart = useAppStore((state) => state.cart);
-  const clearCart = useAppStore((state) => state.clearCart);
+  const clearSelectedFromCart = useAppStore((state) => state.clearSelectedFromCart);
   const navigate = useAppStore((state) => state.navigate);
   const goBack = useAppStore((state) => state.goBack);
 
@@ -23,6 +23,9 @@ export default function PaymentScreen() {
   const [fullName, setFullName] = useState(currentUser?.full_name ?? '');
   const [address, setAddress] = useState(currentUser?.address ?? '');
   const [phone, setPhone] = useState(currentUser?.phone_number ?? '');
+
+  // Payment Method State
+  const [paymentMethod, setPaymentMethod] = useState<'card' | 'cod'>('card');
 
   // Card Info
   const [cardNumber, setCardNumber] = useState('');
@@ -34,9 +37,10 @@ export default function PaymentScreen() {
   const [success, setSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Calculations
-  const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const shipping = subtotal > 500 ? 0 : 49.00;
+  // Calculations (Calculated on selected items only)
+  const checkoutItems = cart.filter((item) => item.selected !== false);
+  const subtotal = checkoutItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const shipping = checkoutItems.length === 0 ? 0 : (subtotal > 500 ? 0 : 49.00);
   const tax = subtotal * 0.08;
   const total = subtotal + shipping + tax;
 
@@ -48,14 +52,16 @@ export default function PaymentScreen() {
       return;
     }
 
-    if (!cardNumber || !cardExpiry || !cardCVV) {
-      setErrorMessage('Please complete all payment card details.');
-      return;
-    }
+    if (paymentMethod === 'card') {
+      if (!cardNumber || !cardExpiry || !cardCVV) {
+        setErrorMessage('Please complete all payment card details.');
+        return;
+      }
 
-    if (cardNumber.length < 16) {
-      setErrorMessage('Security constraint: Card number must be 16 digits.');
-      return;
+      if (cardNumber.length < 16) {
+        setErrorMessage('Security constraint: Card number must be 16 digits.');
+        return;
+      }
     }
 
     setLoading(true);
@@ -64,7 +70,7 @@ export default function PaymentScreen() {
     setTimeout(() => {
       setLoading(false);
       setSuccess(true);
-      clearCart();
+      clearSelectedFromCart();
     }, 2000);
   };
 
@@ -146,52 +152,95 @@ export default function PaymentScreen() {
 
         {/* Payment Form */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>SECURE PAYMENT</Text>
-          
-          <Text style={styles.inputLabel}>Credit Card Number</Text>
-          <TextInput
-            style={styles.input}
-            value={cardNumber}
-            onChangeText={(txt) => {
-              setCardNumber(txt.replace(/[^0-9]/g, ''));
-              setErrorMessage(null);
-            }}
-            keyboardType="numeric"
-            maxLength={16}
-            placeholder="e.g. 4111 2222 3333 4444"
-          />
+          <Text style={styles.sectionTitle}>PAYMENT METHOD</Text>
 
-          <View style={styles.cardRow}>
-            <View style={styles.cardCol}>
-              <Text style={styles.inputLabel}>Expiry Date</Text>
+          {/* Styled Tabs Selector */}
+          <View style={styles.tabRow}>
+            <TouchableOpacity
+              style={[styles.tabBtn, paymentMethod === 'card' && styles.activeTabBtn]}
+              onPress={() => {
+                setPaymentMethod('card');
+                setErrorMessage(null);
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.tabBtnText, paymentMethod === 'card' && styles.activeTabBtnText]}>
+                💳 Card
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.tabBtn, paymentMethod === 'cod' && styles.activeTabBtn]}
+              onPress={() => {
+                setPaymentMethod('cod');
+                setErrorMessage(null);
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.tabBtnText, paymentMethod === 'cod' && styles.activeTabBtnText]}>
+                💵 COD
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {paymentMethod === 'card' ? (
+            <View>
+              <Text style={styles.inputLabel}>Credit Card Number</Text>
               <TextInput
                 style={styles.input}
-                value={cardExpiry}
+                value={cardNumber}
                 onChangeText={(txt) => {
-                  setCardExpiry(txt);
-                  setErrorMessage(null);
-                }}
-                maxLength={5}
-                placeholder="MM/YY"
-              />
-            </View>
-
-            <View style={styles.cardCol}>
-              <Text style={styles.inputLabel}>CVV Code</Text>
-              <TextInput
-                style={styles.input}
-                value={cardCVV}
-                onChangeText={(txt) => {
-                  setCardCVV(txt.replace(/[^0-9]/g, ''));
+                  setCardNumber(txt.replace(/[^0-9]/g, ''));
                   setErrorMessage(null);
                 }}
                 keyboardType="numeric"
-                secureTextEntry
-                maxLength={4}
-                placeholder="•••"
+                maxLength={16}
+                placeholder="e.g. 4111 2222 3333 4444"
               />
+
+              <View style={styles.cardRow}>
+                <View style={styles.cardCol}>
+                  <Text style={styles.inputLabel}>Expiry Date</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={cardExpiry}
+                    onChangeText={(txt) => {
+                      setCardExpiry(txt);
+                      setErrorMessage(null);
+                    }}
+                    maxLength={5}
+                    placeholder="MM/YY"
+                  />
+                </View>
+
+                <View style={styles.cardCol}>
+                  <Text style={styles.inputLabel}>CVV Code</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={cardCVV}
+                    onChangeText={(txt) => {
+                      setCardCVV(txt.replace(/[^0-9]/g, ''));
+                      setErrorMessage(null);
+                    }}
+                    keyboardType="numeric"
+                    secureTextEntry
+                    maxLength={4}
+                    placeholder="•••"
+                  />
+                </View>
+              </View>
             </View>
-          </View>
+          ) : (
+            <View style={styles.codContainer}>
+              <View style={styles.codIconContainer}>
+                <Text style={styles.codIcon}>💵</Text>
+              </View>
+              <Text style={styles.codTitle}>Cash on Delivery Selected</Text>
+              <Text style={styles.codDesc}>
+                Pay with cash upon delivery of your premium furniture. A representative will contact you to verify details.
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Totals Summary */}
@@ -231,7 +280,9 @@ export default function PaymentScreen() {
           {loading ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
-            <Text style={styles.payBtnText}>AUTHORIZE PAYMENT</Text>
+            <Text style={styles.payBtnText}>
+              {paymentMethod === 'card' ? 'AUTHORIZE PAYMENT' : 'PLACE ORDER (COD)'}
+            </Text>
           )}
         </TouchableOpacity>
       </ScrollView>
@@ -455,5 +506,64 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 2,
     fontSize: 12,
+  },
+  tabRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F5F5F4',
+    borderRadius: 8,
+    padding: 4,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E7E5E4',
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 6,
+  },
+  activeTabBtn: {
+    backgroundColor: '#C5A880',
+  },
+  tabBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#78716C',
+  },
+  activeTabBtnText: {
+    color: '#FFFFFF',
+  },
+  codContainer: {
+    padding: 16,
+    borderRadius: 8,
+    backgroundColor: '#FAF9F6',
+    borderWidth: 1,
+    borderColor: '#FEF3C7',
+    alignItems: 'center',
+    gap: 8,
+  },
+  codIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FEF3C7',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  codIcon: {
+    fontSize: 20,
+  },
+  codTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1C1917',
+    letterSpacing: 0.5,
+  },
+  codDesc: {
+    fontSize: 12,
+    color: '#78716C',
+    textAlign: 'center',
+    lineHeight: 18,
   },
 });

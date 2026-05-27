@@ -10,7 +10,37 @@ import {
   Dimensions,
   ImageBackground,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useAppStore, Product } from '../services/store';
+import { supabase } from '../services/supabase';
+
+const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
+  let binary = '';
+  const bytes = new Uint8Array(buffer);
+  const len = bytes.byteLength;
+  for (let i = 0; i < len; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let base64 = '';
+  let i = 0;
+  while (i < len) {
+    const byte1 = bytes[i++];
+    const byte2 = i < len ? bytes[i++] : NaN;
+    const byte3 = i < len ? bytes[i++] : NaN;
+    
+    const enc1 = byte1 >> 2;
+    const enc2 = ((byte1 & 3) << 4) | (isNaN(byte2) ? 0 : byte2 >> 4);
+    const enc3 = isNaN(byte2) ? 64 : ((byte2 & 15) << 2) | (isNaN(byte3) ? 0 : byte3 >> 6);
+    const enc4 = isNaN(byte3) ? 64 : byte3 & 63;
+    
+    base64 += chars.charAt(enc1) + chars.charAt(enc2) +
+              (enc3 === 64 ? '=' : chars.charAt(enc3)) +
+              (enc4 === 64 ? '=' : chars.charAt(enc4));
+  }
+  return base64;
+};
 
 const { width } = Dimensions.get('window');
 const canvasHeight = 350;
@@ -29,11 +59,101 @@ export default function ImagePlacementScreen() {
   const [selectedBackdrop, setSelectedBackdrop] = useState(roomBackdrops[0]);
   const [selectedFurniture, setSelectedFurniture] = useState<Product | null>(products[0] || null);
 
+  // AI Background Remover States
+  const [removedBgImages, setRemovedBgImages] = useState<Record<string, string>>({}); // id -> base64 uri
+  const [removingBg, setRemovingBg] = useState(false);
+
   // Overlay Manipulation States
   const [posX, setPosX] = useState(0);
   const [posY, setPosY] = useState(0);
   const [scale, setScale] = useState(1.0);
   const [rotation, setRotation] = useState(0); // degrees
+
+  const takePhoto = async () => {
+    const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permissionResult.granted) {
+      alert("Permission to access camera is required!");
+      return;
+    }
+    
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      quality: 1,
+    });
+    
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      const customBackdrop = {
+        id: `custom-backdrop-${Date.now()}`,
+        name: 'Custom Photo',
+        uri: result.assets[0].uri
+      };
+      setSelectedBackdrop(customBackdrop);
+    }
+  };
+
+  const selectFromGallery = async () => {
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permissionResult.granted) {
+      alert("Permission to access gallery is required!");
+      return;
+    }
+    
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsEditing: true,
+      quality: 1,
+    });
+    
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      const customBackdrop = {
+        id: `custom-backdrop-${Date.now()}`,
+        name: 'Custom Photo',
+        uri: result.assets[0].uri
+      };
+      setSelectedBackdrop(customBackdrop);
+    }
+  };
+
+  const removeBackground = async () => {
+    if (!selectedFurniture) return;
+    setRemovingBg(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
+      const response = await fetch('https://wsrkqnyhgoyofrapstfv.supabase.co/functions/v1/remove-bg', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          image_url: selectedFurniture.image_url,
+        }),
+      });
+      
+      if (!response.ok) {
+        const errText = await response.text();
+        console.error("Edge function error details:", errText);
+        alert(`AI background removal failed: ${response.statusText}`);
+        setRemovingBg(false);
+        return;
+      }
+      
+      const arrayBuffer = await response.arrayBuffer();
+      const base64 = arrayBufferToBase64(arrayBuffer);
+      const base64Uri = `data:image/png;base64,${base64}`;
+      
+      setRemovedBgImages((prev) => ({
+        ...prev,
+        [selectedFurniture.id]: base64Uri,
+      }));
+    } catch (error: any) {
+      console.error("Fetch background removal error:", error);
+      alert(`Error calling background remover Edge Function: ${error.message || error}`);
+    } finally {
+      setRemovingBg(false);
+    }
+  };
 
   const resetOverlay = () => {
     setPosX(0);
@@ -70,7 +190,7 @@ export default function ImagePlacementScreen() {
                 ]}
               >
                 <Image
-                  source={{ uri: selectedFurniture.image_url }}
+                  source={{ uri: removedBgImages[selectedFurniture.id] || selectedFurniture.image_url }}
                   style={styles.overlayFurnitureImage}
                   resizeMode="contain"
                 />
@@ -83,6 +203,30 @@ export default function ImagePlacementScreen() {
             </View>
           </ImageBackground>
         </View>
+
+        {/* AI Background Remover Button Panel */}
+        {selectedFurniture && (
+          <View style={styles.aiPanel}>
+            <TouchableOpacity
+              style={[
+                styles.aiBtn,
+                removingBg && styles.aiBtnDisabled,
+                removedBgImages[selectedFurniture.id] && styles.aiBtnSuccess
+              ]}
+              onPress={removeBackground}
+              disabled={removingBg}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.aiBtnText, removedBgImages[selectedFurniture.id] && styles.aiBtnTextSuccess]}>
+                {removingBg
+                  ? '⚡ REMOVING BACKGROUND WITH AI...'
+                  : removedBgImages[selectedFurniture.id]
+                  ? '✓ AI BACKGROUND REMOVED'
+                  : '✨ REMOVE FURNITURE BACKGROUND (AI)'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* manipulation Pad */}
         <View style={styles.controlPad}>
@@ -141,6 +285,17 @@ export default function ImagePlacementScreen() {
         <View style={styles.selectorSection}>
           <Text style={styles.sectionTitle}>1. Select Room Backdrop</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetsScroll}>
+            {/* Custom Backdrop Actions */}
+            <TouchableOpacity style={styles.uploadBtn} onPress={takePhoto} activeOpacity={0.8}>
+              <Text style={styles.uploadIcon}>📸</Text>
+              <Text style={styles.uploadLabel}>Camera</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.uploadBtn} onPress={selectFromGallery} activeOpacity={0.8}>
+              <Text style={styles.uploadIcon}>🖼️</Text>
+              <Text style={styles.uploadLabel}>Gallery</Text>
+            </TouchableOpacity>
+
             {roomBackdrops.map((backdrop) => (
               <TouchableOpacity
                 key={backdrop.id}
@@ -459,6 +614,65 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   activeNavLabel: {
+    color: '#C5A880',
+    fontWeight: '700',
+  },
+  aiPanel: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  aiBtn: {
+    height: 44,
+    backgroundColor: '#1C1917',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#C5A880',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#1C1917',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  aiBtnDisabled: {
+    opacity: 0.6,
+    backgroundColor: '#78716C',
+    borderColor: '#78716C',
+  },
+  aiBtnSuccess: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#C5A880',
+  },
+  aiBtnText: {
+    color: '#C5A880',
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    fontSize: 11,
+  },
+  aiBtnTextSuccess: {
+    color: '#B45309',
+  },
+  uploadBtn: {
+    width: 80,
+    height: 70,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#C5A880',
+    backgroundColor: '#FAF9F6',
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 4,
+    gap: 4,
+  },
+  uploadIcon: {
+    fontSize: 18,
+  },
+  uploadLabel: {
+    fontSize: 10,
     color: '#C5A880',
     fontWeight: '700',
   },

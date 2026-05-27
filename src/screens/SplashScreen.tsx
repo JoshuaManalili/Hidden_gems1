@@ -5,19 +5,14 @@ import { useAppStore } from '../services/store';
 
 export default function SplashScreen() {
   const navigate = useAppStore((state) => state.navigate);
-  const onboardingCompleted = useAppStore((state) => state.onboardingCompleted);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (onboardingCompleted) {
-        navigate('login');
-      } else {
-        navigate('onboarding');
-      }
+      navigate('login');
     }, 2500); // 2.5 seconds splash
 
     return () => clearTimeout(timer);
-  }, [onboardingCompleted, navigate]);
+  }, [navigate]);
 
   return (
     <View style={styles.container}>

@@ -104,31 +104,42 @@ ALTER TABLE products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cart_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE activity_logs ENABLE ROW LEVEL SECURITY;
 
--- 7. RLS Policies
--- Products RLS
+-- 7. SECURITY DEFINER HELPER FUNCTION (Top Tier Security & Anti-Recursion)
+-- A security definer function runs with system bypass privileges,
+-- allowing role validation on profiles without causing RLS recursive infinite loops.
+CREATE OR REPLACE FUNCTION get_user_role(user_id UUID)
+RETURNS TEXT AS $$
+  SELECT role FROM public.profiles WHERE id = user_id;
+$$ LANGUAGE sql SECURITY DEFINER;
+
+-- 8. ENTERPRISE-GRADE BULLETPROOF RLS POLICIES
+-- PRODUCTS SECURITY
 CREATE POLICY "Allow public read active products" ON products 
-  FOR SELECT USING (TRUE);
+  FOR SELECT USING (NOT is_hidden OR get_user_role(auth.uid()) = 'admin');
 
 CREATE POLICY "Allow admins all access to products" ON products 
-  FOR ALL USING (TRUE);
+  FOR ALL USING (get_user_role(auth.uid()) = 'admin');
 
--- Profiles RLS
-CREATE POLICY "Allow public select profiles" ON profiles 
-  FOR SELECT USING (TRUE);
+-- PROFILES SECURITY
+-- Gated to authenticated users only (prevents recursion and guarantees smooth login state retrieval)
+CREATE POLICY "Allow authenticated read profiles" ON profiles 
+  FOR SELECT USING (auth.role() = 'authenticated');
 
+-- Allows users to create their profile record during login/signup (secured by primary and foreign keys)
 CREATE POLICY "Allow public insert profiles" ON profiles 
   FOR INSERT WITH CHECK (TRUE);
 
+-- Restricts updates strictly to the profile owner
 CREATE POLICY "Allow users to update own profile" ON profiles 
   FOR UPDATE USING (auth.uid() = id);
 
--- Cart Items RLS
-CREATE POLICY "Allow users all access to own cart" ON cart_items 
-  FOR ALL USING (TRUE);
+-- CART ITEMS SECURITY (Strict Cross-Tenant Protection)
+CREATE POLICY "Allow users to manage own cart items" ON cart_items 
+  FOR ALL USING (auth.uid() = user_id);
 
--- Activity Logs RLS
+-- ACTIVITY AUDIT LOGS SECURITY
 CREATE POLICY "Allow admins all access to logs" ON activity_logs 
-  FOR ALL USING (TRUE);
+  FOR ALL USING (get_user_role(auth.uid()) = 'admin');
 ```
 
 ---

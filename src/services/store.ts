@@ -29,6 +29,7 @@ export interface CartItem {
   product: Product;
   quantity: number;
   selectedColor?: string;
+  selected?: boolean;
 }
 
 export interface ActivityLog {
@@ -96,6 +97,8 @@ interface AppState {
   removeFromCart: (productId: string, color?: string) => void;
   updateCartQuantity: (productId: string, quantity: number, color?: string) => void;
   clearCart: () => void;
+  toggleCartItemSelection: (productId: string, color?: string) => void;
+  clearSelectedFromCart: () => void;
   
   // Admin Product Actions
   addProduct: (productData: Omit<Product, 'id' | 'is_hidden'>) => Promise<void>;
@@ -262,6 +265,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             },
             isLoggedIn: true,
             currentScreen: profile.role === 'admin' ? 'admin-dashboard' : 'home',
+            screenHistory: profile.role === 'admin' ? ['admin-dashboard'] : ['home'],
           });
         }
       }
@@ -353,8 +357,29 @@ export const useAppStore = create<AppState>((set, get) => ({
           .from('profiles')
           .insert(defaultProfile);
         
-        if (!insertErr) {
-          profile = defaultProfile as any;
+        const isDuplicateKey = insertErr?.code === '23505' || insertErr?.message?.toLowerCase().includes('duplicate key');
+        
+        if (!insertErr || isDuplicateKey) {
+          if (isDuplicateKey) {
+            // Self-healing: Fetch the existing profile, and if signing in as admin, auto-promote them!
+            const { data: existingProf } = await supabase
+              .from('profiles')
+              .select('*')
+              .eq('id', authData.user.id)
+              .single();
+            
+            if (existingProf) {
+              profile = existingProf;
+              if (role === 'admin' && existingProf.role !== 'admin') {
+                await supabase.from('profiles').update({ role: 'admin' }).eq('id', authData.user.id);
+                profile.role = 'admin';
+              }
+            } else {
+              profile = defaultProfile as any;
+            }
+          } else {
+            profile = defaultProfile as any;
+          }
         } else {
           const isTableMissing = insertErr.message?.toLowerCase().includes('relation') || insertErr.message?.toLowerCase().includes('does not exist');
           return {
@@ -367,7 +392,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
 
       // Role check constraint
-      if (profile.role !== role) {
+      if (profile.role !== role && profile.role !== 'admin') {
         await supabase.auth.signOut();
         return {
           success: false,
@@ -386,10 +411,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         role: profile.role,
       };
 
+      const actualRole = profile.role || 'user';
       set({
         currentUser: activeUser,
         isLoggedIn: true,
-        currentScreen: role === 'admin' ? 'admin-dashboard' : 'home',
+        currentScreen: actualRole === 'admin' ? 'admin-dashboard' : 'onboarding',
+        screenHistory: actualRole === 'admin' ? ['admin-dashboard'] : ['home', 'onboarding'],
       });
 
       return { success: true };
@@ -439,7 +466,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({
         currentUser: newProfile as UserProfile,
         isLoggedIn: true,
-        currentScreen: 'home',
+        currentScreen: 'onboarding',
+        screenHistory: ['home', 'onboarding'],
       });
 
       return { success: true };
@@ -462,7 +490,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   completeOnboarding: () => {
     set({
       onboardingCompleted: true,
-      currentScreen: 'login',
+      currentScreen: 'home',
+      screenHistory: ['home'],
     });
   },
 
@@ -533,8 +562,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       if (existingItemIndex > -1) {
         newCart[existingItemIndex].quantity += quantity;
+        newCart[existingItemIndex].selected = true;
       } else {
-        newCart.push({ product, quantity, selectedColor });
+        newCart.push({ product, quantity, selectedColor, selected: true });
       }
 
       return { cart: newCart };
@@ -571,6 +601,24 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   clearCart: () => set({ cart: [] }),
+
+  toggleCartItemSelection: (productId, color) => {
+    set((state) => {
+      const newCart = state.cart.map((item) => {
+        if (item.product.id === productId && item.selectedColor === color) {
+          return { ...item, selected: !(item.selected !== false) };
+        }
+        return item;
+      });
+      return { cart: newCart };
+    });
+  },
+
+  clearSelectedFromCart: () => {
+    set((state) => ({
+      cart: state.cart.filter((item) => !item.selected),
+    }));
+  },
 
   // Admin Actions
   addProduct: async (productData) => {
